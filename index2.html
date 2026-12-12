@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>UX Value Insight Canvas - V12.1</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Noto Sans JP', sans-serif;
+            background-color: #f1f5f9;
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        /* ツールバー */
+        .toolbar {
+            width: 1280px; background-color: #ffffff; padding: 8px;
+            margin-bottom: 10px; border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            display: flex; gap: 8px; align-items: center;
+            position: sticky; top: 10px; z-index: 1000;
+        }
+
+        .tool-btn {
+            padding: 5px 12px; background: #f8fafc; border: 1px solid #e2e8f0;
+            border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: bold; color: #475569;
+        }
+
+        .tool-btn:hover { background: #e2e8f0; }
+        .color-picker { border: none; width: 30px; height: 30px; cursor: pointer; background: none; }
+        
+        .download-btn {
+            background-color: #0f172a; color: white;
+            border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; font-weight: bold;
+        }
+
+        /* メモリー */
+        .toolbar-sep { width: 1px; height: 22px; background: #e2e8f0; }
+        .mem-group { display: flex; gap: 4px; align-items: center; }
+        .mem-group.right { margin-left: auto; gap: 8px; }
+        .mem-label { font-size: 10px; font-weight: 800; color: #94a3b8; letter-spacing: 0.5px; }
+        .mem-btn {
+            position: relative;
+            width: 28px; height: 28px; border-radius: 4px; cursor: pointer;
+            font-size: 12px; font-weight: bold; color: #94a3b8;
+            background: #f8fafc; border: 1px solid #e2e8f0;
+        }
+        .mem-btn:hover { background: #e2e8f0; }
+        /* データあり */
+        .mem-btn.has-data { color: #475569; border-color: #cbd5e1; }
+        .mem-btn.has-data::after {
+            content: ''; position: absolute; bottom: 3px; left: 50%; transform: translateX(-50%);
+            width: 4px; height: 4px; border-radius: 50%; background: #06b6d4;
+        }
+        /* 編集中のスロット */
+        .mem-btn.active {
+            background: #0f172a; color: #ffffff; border-color: #0f172a;
+        }
+        .mem-btn.active:hover { background: #334155; }
+        .mem-btn.active::after { background: #06b6d4; }
+        .mem-status { font-size: 11px; color: #94a3b8; min-width: 150px; }
+        .clear-btn {
+            padding: 5px 12px; background: #ffffff; border: 1px solid #e2e8f0;
+            border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: bold; color: #94a3b8;
+        }
+        .clear-btn:hover { background: #fef2f2; border-color: #fecaca; color: #dc2626; }
+
+        /* キャンバス本体 (16:9 Ratio) */
+        .canvas {
+            width: 1280px; height: 720px;
+            background-color: white; padding: 30px 40px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border-top: 12px solid #0f172a; box-sizing: border-box;
+            display: flex; flex-direction: column;
+            position: relative;
+        }
+
+        header { 
+            border-bottom: 1px solid #e2e8f0; 
+            padding-bottom: 15px; 
+            margin-bottom: 20px; 
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+        }
+
+        [contenteditable="true"]:empty:before {
+            content: attr(placeholder);
+            color: #cbd5e1; font-weight: 400; cursor: text;
+        }
+
+        .title-area { flex-grow: 1; }
+        .main-title { font-size: 28px; font-weight: 700; color: #0f172a; outline: none; }
+
+        .meta-container { display: flex; gap: 12px; align-items: center; }
+        .meta-item { border-left: 2px solid #e2e8f0; padding-left: 10px; position: relative; }
+        .meta-label { font-size: 9px; color: #94a3b8; font-weight: bold; text-transform: uppercase; }
+        .meta-value { font-size: 14px; font-weight: 700; color: #0f172a; outline: none; margin-top: 2px; min-height: 1.2em; }
+        
+        .star-input { color: #000000 !important; letter-spacing: 1px; }
+
+        /* カテゴリ・マルチセレクト */
+        .category-container {
+            display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;
+            max-width: 250px; cursor: pointer; min-height: 24px;
+        }
+        .category-placeholder { color: #cbd5e1; font-weight: 400; font-size: 13px; }
+        .tag {
+            font-size: 10px; padding: 2px 8px; border-radius: 4px; color: white;
+            font-weight: 700; display: inline-block;
+        }
+        .tag-format { background-color: #3b82f6; } /* 形式: 青 */
+        .tag-style { background-color: #a855f7; }  /* スタイル: 紫 */
+        .tag-genre { background-color: #10b981; }  /* ジャンル: 緑 */
+
+        /* プルダウンメニュー */
+        .dropdown-menu {
+            position: absolute; top: 100%; right: 0; width: 240px;
+            background: white; border: 1px solid #e2e8f0; border-radius: 8px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+            display: none; z-index: 2000; padding: 12px;
+        }
+        .dropdown-menu.active { display: block; }
+        .dropdown-group { margin-bottom: 12px; }
+        .dropdown-group-label { 
+            font-size: 10px; font-weight: 800; color: #94a3b8; 
+            margin-bottom: 6px; display: block; border-bottom: 1px solid #f1f5f9;
+        }
+        .dropdown-options { display: flex; flex-wrap: wrap; gap: 6px; }
+        .opt-btn {
+            font-size: 11px; padding: 4px 8px; border-radius: 4px; border: 1px solid #e2e8f0;
+            background: #f8fafc; cursor: pointer; transition: 0.2s;
+        }
+        .opt-btn.selected { background-color: #0f172a; color: white; border-color: #0f172a; }
+
+        /* 4象限グリッド */
+        .grid { 
+            display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; 
+            gap: 20px; flex-grow: 1; min-height: 0;
+        }
+        .quadrant { 
+            border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; 
+            display: flex; flex-direction: column; overflow: hidden;
+        }
+        .quadrant-header {
+            display: flex; justify-content: space-between; align-items: baseline;
+            border-bottom: 1px solid #f1f5f9; padding-bottom: 8px; margin-bottom: 10px;
+        }
+        .quadrant-name { font-size: 16px; font-weight: 700; color: #0f172a; }
+        .quadrant-sub { font-size: 10px; color: #94a3b8; font-weight: 400; letter-spacing: 0.5px; }
+        .content-area { font-size: 13.5px; color: #334155; line-height: 1.6; outline: none; flex-grow: 1; overflow-y: auto; }
+
+        .value-quadrant { background-color: #f8fafc; border: 2px solid #0f172a; }
+        .insight-box {
+            font-size: 17px; font-weight: 700; color: #0f172a;
+            border-left: 5px solid #06b6d4; padding: 12px 15px; 
+            margin-bottom: 15px; outline: none; background: white;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        footer {
+            margin-top: 15px; font-size: 10px; color: #cbd5e1;
+            border-top: 1px dashed #f1f5f9; padding-top: 10px;
+            display: flex; justify-content: space-between;
+        }
+    </style>
+</head>
+<body onclick="closeDropdown(event)">
+
+    <div class="toolbar">
+        <button class="tool-btn" onclick="format('bold')">B</button>
+        <button class="tool-btn" onclick="format('italic')">I</button>
+        <button class="tool-btn" onclick="format('insertUnorderedList')">List</button>
+        <input type="color" class="color-picker" onchange="format('foreColor', this.value)" title="Color">
+
+        <div class="toolbar-sep"></div>
+        <div class="mem-group">
+            <span class="mem-label">MEMORY</span>
+            <div id="mem-group" class="mem-group"></div>
+        </div>
+        <span id="mem-status" class="mem-status"></span>
+
+        <div class="mem-group right">
+            <button class="clear-btn" onclick="clearCanvas()">クリア</button>
+            <button class="download-btn" onclick="downloadImage()">PNG保存</button>
+        </div>
+    </div>
+
+    <div class="canvas" id="slide-capture">
+        <header>
+            <div class="title-area">
+                <div id="f-title" class="main-title" contenteditable="true" placeholder="体験価値分析：○○○○○○○○"></div>
+            </div>
+            <div class="meta-container">
+                <div class="meta-item" onclick="toggleDropdown(event)">
+                    <div class="meta-label">Category</div>
+                    <div id="category-tags" class="category-container">
+                        <span class="category-placeholder">選択...</span>
+                    </div>
+                    <div id="dropdown" class="dropdown-menu">
+                        <div class="dropdown-group">
+                            <span class="dropdown-group-label">[形式]</span>
+                            <div class="dropdown-options" id="group-format"></div>
+                        </div>
+                        <div class="dropdown-group">
+                            <span class="dropdown-group-label">[スタイル]</span>
+                            <div class="dropdown-options" id="group-style"></div>
+                        </div>
+                        <div class="dropdown-group">
+                            <span class="dropdown-group-label">[ジャンル]</span>
+                            <div class="dropdown-options" id="group-genre"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Location</div>
+                    <div id="f-location" class="meta-value" contenteditable="true" placeholder="場所名"></div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Date</div>
+                    <div id="f-date" class="meta-value" contenteditable="true" placeholder="202X/00/00"></div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Price</div>
+                    <div id="f-price" class="meta-value" contenteditable="true" placeholder="¥0,000"></div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Expectation</div>
+                    <div id="f-expectation" class="meta-value star-input" contenteditable="true" placeholder="1-5" oninput="handleStarInput(this)"></div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Rating</div>
+                    <div id="f-rating" class="meta-value star-input" contenteditable="true" placeholder="1-5" oninput="handleStarInput(this)"></div>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid">
+            <div class="quadrant">
+                <div class="quadrant-header">
+                    <span class="quadrant-name">Context 文脈・背景</span>
+                    <span class="quadrant-sub">Motivation ・ Expectation ・ Prior Knowledge</span>
+                </div>
+                <div id="f-context" class="content-area" contenteditable="true" placeholder="来場動機、事前期待など。" oninput="handleAutoList(this)"></div>
+            </div>
+            <div class="quadrant">
+                <div class="quadrant-header">
+                    <span class="quadrant-name">System システム・設計</span>
+                    <span class="quadrant-sub">Accelerator vs Friction</span>
+                </div>
+                <div id="f-system" class="content-area" contenteditable="true" placeholder="促進要因 (+) と 摩擦 (-)。" oninput="handleAutoList(this)"></div>
+            </div>
+            <div class="quadrant">
+                <div class="quadrant-header">
+                    <span class="quadrant-name">Social 社会性・関係性</span>
+                    <span class="quadrant-sub">Togetherness ・ Protocol ・ Influence</span>
+                </div>
+                <div id="f-social" class="content-area" contenteditable="true" placeholder="一体感、お作法など。" oninput="handleAutoList(this)"></div>
+            </div>
+            <div class="quadrant value-quadrant">
+                <div class="quadrant-header">
+                    <span class="quadrant-name">Value 体験価値・批評的洞察</span>
+                    <span class="quadrant-sub">Bodily Response ・ Critical Insight</span>
+                </div>
+                <div id="f-insight" class="insight-box" contenteditable="true" placeholder="本質的なインサイトを1行で！"></div>
+                <div id="f-value" class="content-area" contenteditable="true" placeholder="身体的反応、再来場意向など。" oninput="handleAutoList(this)"></div>
+            </div>
+        </div>
+
+        <footer>
+            <div>UX Value Analysis Framework (v12.1)</div>
+            <div>© 2025 Confidential / Internal Use Only</div>
+        </footer>
+    </div>
+
+    <script>
+        // カテゴリデータ定義（音楽イベントを追加）
+        const categories = {
+            format: { label: "形式", css: "tag-format", items: ["演劇・舞台", "映画", "アニメ", "ミュージカル", "LBE", "展示・アート", "音楽イベント"] },
+            style: { label: "スタイル", css: "tag-style", items: ["イマーシブ", "ライブ", "古典", "2.5次元", "インタラクティブ"] },
+            genre: { label: "ジャンル", css: "tag-genre", items: ["コメディ", "シリアス", "ホラー", "SF", "ノンフィクション"] }
+        };
+
+        let selectedTags = new Set();
+        const optButtons = {}; // タグ名 -> ボタン要素（メモリー読込時の再描画用）
+
+        function initDropdown() {
+            Object.keys(categories).forEach(groupId => {
+                const container = document.getElementById(`group-${groupId}`);
+                categories[groupId].items.forEach(item => {
+                    const btn = document.createElement("button");
+                    btn.className = "opt-btn";
+                    btn.innerText = item;
+                    btn.onclick = (e) => {
+                        e.stopPropagation();
+                        toggleTag(item, groupId, btn);
+                    };
+                    container.appendChild(btn);
+                    optButtons[item] = btn;
+                });
+            });
+        }
+
+        function toggleTag(item, groupId, btn) {
+            if (selectedTags.has(item)) {
+                selectedTags.delete(item);
+                btn.classList.remove("selected");
+            } else {
+                selectedTags.add(item);
+                btn.classList.add("selected");
+            }
+            renderTags();
+            scheduleSave();
+        }
+
+        function renderTags() {
+            const container = document.getElementById("category-tags");
+            container.innerHTML = "";
+            if (selectedTags.size === 0) {
+                container.innerHTML = '<span class="category-placeholder">選択...</span>';
+                return;
+            }
+            selectedTags.forEach(tag => {
+                let cssClass = "";
+                for (const key in categories) { if (categories[key].items.includes(tag)) { cssClass = categories[key].css; break; } }
+                const span = document.createElement("span");
+                span.className = `tag ${cssClass}`;
+                span.innerText = tag;
+                container.appendChild(span);
+            });
+        }
+
+        function toggleDropdown(e) { e.stopPropagation(); document.getElementById("dropdown").classList.toggle("active"); }
+        function closeDropdown(e) { document.getElementById("dropdown").classList.remove("active"); }
+        function format(cmd, value = null) { document.execCommand(cmd, false, value); scheduleSave(); }
+
+        function handleAutoList(el) {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+            const range = selection.getRangeAt(0);
+            const node = range.startContainer;
+            if (node.nodeType === Node.TEXT_NODE) {
+                const text = node.textContent;
+                if (text.startsWith('- ') || text.startsWith('-\u00A0')) {
+                    node.textContent = text.slice(2);
+                    document.execCommand('insertUnorderedList', false, null);
+                }
+            }
+        }
+
+        function handleStarInput(el) {
+            const val = el.innerText.trim();
+            if (['1', '2', '3', '4', '5'].includes(val)) {
+                const num = parseInt(val);
+                el.innerText = '★'.repeat(num) + '☆'.repeat(5 - num);
+                const range = document.createRange();
+                const sel = window.getSelection();
+                range.selectNodeContents(el);
+                range.collapse(false);
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+        }
+
+        function downloadImage() {
+            const slide = document.getElementById('slide-capture');
+            document.getElementById("dropdown").classList.remove("active");
+            html2canvas(slide, { scale: 2, backgroundColor: '#ffffff' }).then(canvas => {
+                const link = document.createElement('a');
+                link.download = 'report.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            });
+        }
+
+        /* ========== メモリー機能 (LocalStorage 1-5) ========== */
+
+        const MEM_SLOTS = [1, 2, 3, 4, 5];
+        const MEM_PREFIX = 'uxCanvas.v12.mem.';
+        const FIELD_IDS = [
+            'f-title', 'f-location', 'f-date', 'f-price', 'f-expectation', 'f-rating',
+            'f-context', 'f-system', 'f-social', 'f-insight', 'f-value'
+        ];
+
+        // LocalStorageが使えない環境（一部ブラウザのfile://やサンドボックス）向けの退避先
+        let memFallback = {};
+        let storageOK = true;
+
+        function storageGet(key) {
+            if (!storageOK) return memFallback[key] || null;
+            try { return localStorage.getItem(key); }
+            catch (e) { storageOK = false; return memFallback[key] || null; }
+        }
+        function storageSet(key, val) {
+            memFallback[key] = val;
+            if (!storageOK) return false;
+            try { localStorage.setItem(key, val); return true; }
+            catch (e) { storageOK = false; return false; }
+        }
+        function storageRemove(key) {
+            delete memFallback[key];
+            if (!storageOK) return;
+            try { localStorage.removeItem(key); } catch (e) { storageOK = false; }
+        }
+
+        function memStatus(msg, sticky) {
+            const el = document.getElementById('mem-status');
+            el.innerText = msg;
+            clearTimeout(memStatus._t);
+            if (!sticky) {
+                memStatus._t = setTimeout(() => { renderStatus(); }, 2500);
+            }
+        }
+
+        // 現在のスロットと保存状態の常設表示
+        function renderStatus() {
+            const data = readSlot(currentSlot);
+            if (!data) {
+                memStatus(`メモリー ${currentSlot}（自動保存・未入力）`, true);
+                return;
+            }
+            let when = '';
+            try {
+                const d = new Date(data.savedAt);
+                when = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+            } catch (e) {}
+            memStatus(`メモリー ${currentSlot} に自動保存 ${when}`, true);
+        }
+
+        function collectData() {
+            const fields = {};
+            FIELD_IDS.forEach(id => { fields[id] = document.getElementById(id).innerHTML; });
+            const titleEl = document.getElementById('f-title');
+            return {
+                version: 1,
+                savedAt: new Date().toISOString(),
+                title: (titleEl.innerText || titleEl.textContent || '').trim(),
+                tags: Array.from(selectedTags),
+                fields: fields
+            };
+        }
+
+        function applyData(data) {
+            FIELD_IDS.forEach(id => {
+                document.getElementById(id).innerHTML = (data && data.fields && data.fields[id]) || '';
+            });
+            selectedTags = new Set((data && data.tags) || []);
+            Object.keys(optButtons).forEach(item => {
+                optButtons[item].classList.toggle('selected', selectedTags.has(item));
+            });
+            renderTags();
+        }
+
+        function isEmptyData(data) {
+            if (data.tags.length > 0) return false;
+            return FIELD_IDS.every(id => {
+                const el = document.createElement('div');
+                el.innerHTML = data.fields[id] || '';
+                return (el.textContent || '').trim() === '';
+            });
+        }
+
+        function readSlot(n) {
+            const raw = storageGet(MEM_PREFIX + n);
+            if (!raw) return null;
+            try { return JSON.parse(raw); } catch (e) { return null; }
+        }
+
+        /* --- 自動保存 --- */
+        let currentSlot = 1;
+        let saveTimer = null;
+        let warnedNoStorage = false;
+
+        function scheduleSave() {
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(commitSave, 600);
+        }
+
+        function commitSave() {
+            clearTimeout(saveTimer);
+            const data = collectData();
+            let ok = true;
+            if (isEmptyData(data)) {
+                storageRemove(MEM_PREFIX + currentSlot);   // 空の内容でスロットを埋めない
+            } else {
+                ok = storageSet(MEM_PREFIX + currentSlot, JSON.stringify(data));
+            }
+            storageSet(MEM_PREFIX + 'active', String(currentSlot));
+            renderMemButtons();
+            renderStatus();
+            if (!ok && !warnedNoStorage) {
+                warnedNoStorage = true;
+                memStatus('保存できません（このタブ内のみ保持）', true);
+                alert('このブラウザではLocalStorageが使えないため、タブを閉じると内容が消えます。HTMLファイルをダウンロードしてローカルで開くと保存されます。');
+            }
+        }
+
+        function switchSlot(n) {
+            if (n === currentSlot) { renderStatus(); return; }
+            commitSave();                       // 現スロットを確定してから移動
+            currentSlot = n;
+            applyData(readSlot(n));             // 空スロットなら白紙になる
+            storageSet(MEM_PREFIX + 'active', String(currentSlot));
+            renderMemButtons();
+            renderStatus();
+        }
+
+        function clearCanvas() {
+            if (!confirm(`メモリー ${currentSlot} の内容をすべて消去します。よろしいですか？`)) return;
+            applyData(null);
+            commitSave();                       // 空になるのでスロットも解放される
+            memStatus(`メモリー ${currentSlot} をクリアしました`);
+        }
+
+        function slotTooltip(n) {
+            const data = readSlot(n);
+            const head = (n === currentSlot) ? `メモリー ${n}（編集中）` : `メモリー ${n}`;
+            if (!data) return head + '：空';
+            let when = '';
+            try { when = new Date(data.savedAt).toLocaleString(); } catch (e) {}
+            return `${head}：${data.title || '(無題)'}\n保存日時：${when}`;
+        }
+
+        function initMemButtons() {
+            const group = document.getElementById('mem-group');
+            MEM_SLOTS.forEach(n => {
+                const b = document.createElement('button');
+                b.className = 'mem-btn';
+                b.innerText = n;
+                b.dataset.slot = n;
+                b.onclick = (e) => { e.stopPropagation(); switchSlot(n); };
+                group.appendChild(b);
+            });
+        }
+
+        function renderMemButtons() {
+            document.querySelectorAll('.mem-btn').forEach(btn => {
+                const n = Number(btn.dataset.slot);
+                btn.classList.toggle('has-data', !!readSlot(n));
+                btn.classList.toggle('active', n === currentSlot);
+                btn.title = slotTooltip(n);
+            });
+        }
+
+        window.onload = () => {
+            initDropdown();
+            initMemButtons();
+
+            // 前回編集していたスロットを復元
+            const saved = parseInt(storageGet(MEM_PREFIX + 'active'), 10);
+            if (MEM_SLOTS.includes(saved)) currentSlot = saved;
+            applyData(readSlot(currentSlot));
+            renderMemButtons();
+            renderStatus();
+
+            // 入力・書式変更を自動保存
+            const canvas = document.getElementById('slide-capture');
+            ['input', 'paste', 'cut'].forEach(ev => canvas.addEventListener(ev, scheduleSave));
+            window.addEventListener('beforeunload', commitSave);
+        };
+    </script>
+</body>
+</html>
